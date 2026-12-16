@@ -3,9 +3,19 @@
 import heapq
 import itertools
 import math
-from collections import deque
+from collections import defaultdict, deque
 from dataclasses import dataclass
 from statistics import mean
+
+
+def distribution(samples):
+    """Mean and nearest-rank p95 of individual observations, in seconds."""
+    values = sorted(samples)
+    return {
+        'count': len(values),
+        'mean_s': mean(values) if values else None,
+        'p95_s': values[math.ceil(.95 * len(values)) - 1] if values else None,
+    }
 
 
 @dataclass
@@ -65,7 +75,10 @@ class Gateway:
         self.access_free = {}
         self.down_free = 0.0
         self.busy = False
-        self.waits = []
+        self.waits_by_round = defaultdict(list)
+        self.contested = 0
+        self.at_min_share = 0
+        self.delay_samples = []
         self.bytes = {'normal': 0, 'spec': 0, 'download': 0, 'access': 0}
         self.updates = []
         self.downloads = 0
@@ -127,6 +140,8 @@ class Gateway:
             payload.done(self.now)
 
     def observe(self, delay):
+        if self.drop and self.drop[0] - 30 <= self.now <= self.drop[1] + 120:
+            self.delay_samples.append((self.now, delay))
         old = self.rho
         if delay is not None and delay > self.high:
             self.rho = max(self.rho_min, self.decrease * self.rho)
@@ -160,6 +175,10 @@ class Gateway:
         normal, spec = self.queues.values()
         if self.busy or not (normal or spec):
             return
+        if normal and spec:
+            self.contested += 1
+            if self.rho == self.rho_min:
+                self.at_min_share += 1
         if not (normal and spec):
             queue = normal or spec
             self.balance = 0.0
@@ -175,7 +194,7 @@ class Gateway:
             self.balance += self.rho * size - (size if queue is spec else 0)
         chunk = queue.popleft()
         if chunk.payload.kind == 'normal':
-            self.waits.append(self.now - chunk.queued)
+            self.waits_by_round[chunk.payload.version].append(self.now - chunk.queued)
         self.busy = True
         self.call_at(self._completion(chunk.size * 8), self._finish_chunk, chunk)
 
@@ -207,21 +226,31 @@ class Gateway:
                 self.tick += 1
             self._dispatch()
 
-    def report(self):
-        waits = sorted(self.waits)
+    def summary(self, rounds):
+        waits = distribution(wait for rnd in rounds for wait in self.waits_by_round[rnd])
         latencies = {}
         for kind in ('normal', 'spec'):
-            values = sorted(item['latency_s'] for item in self.updates
-                            if item['kind'] == kind)
-            latencies[kind] = {'count': len(values),
-                               'mean_s': mean(values) if values else None,
-                               'p95_s': values[math.ceil(.95 * len(values)) - 1]
-                               if values else None}
+            latencies[kind] = distribution(
+                item['latency_s'] for item in self.updates
+                if item['kind'] == kind and item['version'] in rounds)
         return {
-            'normal_chunk_queue_mean_s': mean(waits) if waits else None,
-            'normal_chunk_queue_p95_s': waits[math.ceil(0.95 * len(waits)) - 1]
-            if waits else None,
-            'bytes': self.bytes, 'updates': self.updates,
+            'normal_chunk_count': waits['count'],
+            'normal_chunk_queue_mean_s': waits['mean_s'],
+            'normal_chunk_queue_p95_s': waits['p95_s'],
             'update_latency': latencies,
+        }
+
+    def report(self):
+        rounds = set(self.waits_by_round) | {item['version'] for item in self.updates}
+        return {
+            **self.summary(rounds),
+            'bytes': self.bytes, 'updates': self.updates,
             'downloads': self.downloads, 'rho_history': self.rho_history,
+            'contested_dispatches': self.contested,
+            'min_rho_fraction_when_contested': (
+                self.at_min_share / self.contested
+                if self.contested and self.policy == 'adaptive' else None),
+            'drop_window_s': self.drop, 'drop_normal_delay_samples': self.delay_samples,
+            'low_s': self.low, 'high_s': self.high,
+            'chunk_bytes': self.chunk_bytes, 'initial_rho': self.rho_history[0][1],
         }

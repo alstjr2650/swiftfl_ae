@@ -10,6 +10,7 @@ def extend_spec_cfg(cfg):
     cfg.traffic.chunk_bytes = 16384
     cfg.traffic.drop_start_s = 15.0
     cfg.traffic.drop_end_s = 45.0
+    cfg.traffic.drop_after_warmup = False
     cfg.traffic.rho = 0.30
     cfg.traffic.rho_min = 0.05
     cfg.traffic.rho_max = 0.80

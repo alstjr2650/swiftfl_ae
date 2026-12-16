@@ -1,4 +1,4 @@
-"""Plot completed SwiftFL traffic runs for one seed and network condition."""
+"""Plot one network condition or explore the paired SwiftFL traffic study."""
 
 import argparse
 import json
@@ -102,19 +102,30 @@ def plot(results, title, output):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--stage', choices=('smoke', 'pilot', 'compare', 'full'),
+    parser.add_argument('--stage', choices=('smoke', 'pilot', 'compare', 'full', 'study'),
                         default='compare')
     parser.add_argument('--profile', choices=('H', 'X', 'D'), default='H')
     parser.add_argument('--mbps', type=int, choices=(10, 30, 100), default=30)
     parser.add_argument('--seed', type=int, default=12345)
     parser.add_argument('--rounds', type=int)
+    parser.add_argument('--seeds', type=int, nargs='+', help='Paired study seeds')
+    parser.add_argument('--view', choices=('rounds', 'summary', 'timing', 'feedback'),
+                        default='rounds', help='Study view to open')
     parser.add_argument('--show', action=argparse.BooleanOptionalAction,
                         default=os.name == 'nt',
-                        help='Open the generated PNG in the Windows image viewer')
+                        help='Open the resulting file in its default Windows app')
     args = parser.parse_args()
-    rounds = args.rounds if args.rounds is not None else (500 if args.stage == 'full' else 10)
+    rounds = args.rounds or {'full': 500, 'study': 50}.get(args.stage, 10)
     condition = f'{args.profile}_{args.mbps}mbps_s{args.seed}_r{rounds}'
     root = Path(__file__).resolve().parents[1] / 'exp' / 'traffic' / args.stage
+    if args.stage == 'study':
+        from traffic_study_plots import plot_study
+        directory = plot_study(root, rounds, args.seeds)
+        output = directory / ('rounds.html' if args.view == 'rounds' else f'{args.view}.png')
+        print(output)
+        if args.show and os.name == 'nt':
+            os.startfile(output)
+        return
     output = root / f'plots_{condition}.png'
     plot(load_results(root / 'femnist', condition),
          f'FEMNIST · {args.profile} · {args.mbps} Mbps · seed {args.seed} · {rounds} rounds',

@@ -7,7 +7,7 @@ from collections import deque
 from copy import copy
 from pathlib import Path
 
-from federatedscope.spec.traffic import Gateway
+from federatedscope.spec.traffic import Gateway, distribution
 
 
 MODEL_MESSAGES = {'model_para', 'spec_model_para'}
@@ -31,6 +31,12 @@ class TrafficRun:
             if options.profile == 'X' else []
         drop = (options.drop_start_s, options.drop_end_s) \
             if options.profile == 'D' else None
+        self.relative_drop = drop if drop and options.drop_after_warmup else None
+        if self.relative_drop:
+            # The first speculative broadcast follows start_spec_round + 1.
+            first = cfg.spec.start_spec_round + 2
+            self.drop_round = first + (-first % cfg.spec.predict_freq)
+            drop = None
         self.gateway = Gateway(
             policy=options.policy, shared_mbps=options.shared_mbps,
             chunk_bytes=options.chunk_bytes,
@@ -75,6 +81,9 @@ class TrafficRun:
                     self.gateway.call_at(ready, self._deliver, message, receiver, ready)
 
     def _download(self, message, receiver):
+        if self.relative_drop and message.state == self.drop_round:
+            self.gateway.drop = tuple(self.gateway.now + t for t in self.relative_drop)
+            self.relative_drop = None
         self.gateway.download(
             int(receiver), message.state, len(message.content),
             lambda time: self._deliver(message, receiver, time, True))
@@ -126,6 +135,11 @@ class TrafficRun:
 
     def save(self, outdir, elapsed, budget):
         report = self.gateway.report()
+        active = {rnd for rnd, row in self.rounds.items()
+                  if row['spec_required'] and row['aggregate_s'] is not None}
+        report['spec_active'] = dict(self.gateway.summary(active), rounds=sorted(active))
+        for rnd, row in self.rounds.items():
+            row['normal_chunk_queue'] = distribution(self.gateway.waits_by_round[rnd])
         hit = next((item for item in self.evals if item['val_acc'] is not None
                     and item['val_acc'] >= self.target), None)
         final = next((item for item in reversed(self.evals)

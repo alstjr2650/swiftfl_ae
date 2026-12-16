@@ -164,3 +164,51 @@ class GatewayTest(unittest.TestCase):
         self.assertEqual(report['tta_s'], 2.0)
         self.assertEqual(report['tta_status'], 'reached')
         self.assertEqual(report['final_test_acc'], 0.80)
+
+    def test_active_rounds_exclude_warmup_and_pool_individual_chunks(self):
+        transport = TrafficRun(traffic_config(), lambda msg: None)
+        gateway = transport.gateway
+        gateway.waits_by_round.update({7: [500.], 8: [1.] * 20, 9: [9.]})
+        gateway.updates = [
+            {'version': version, 'kind': kind, 'latency_s': latency}
+            for version, kind, latency in [(7, 'normal', 500.), (8, 'normal', 3.),
+                                           (8, 'spec', 7.), (9, 'normal', 1.),
+                                           (9, 'spec', 5.)]]
+        for version in (7, 8, 9):
+            transport.observe_round(version, [1], 1, [2], 1 if version >= 8 else None)
+            transport.aggregated(version, [1], [2] if version >= 8 else [])
+        with TemporaryDirectory() as directory:
+            transport.save(directory, 0.0, 10)
+            report = json.loads((Path(directory) / 'traffic_metrics.json').read_text())
+        active = report['spec_active']
+        self.assertEqual(active['rounds'], [8, 9])
+        self.assertEqual(active['normal_chunk_count'], 21)
+        self.assertEqual(active['normal_chunk_queue_p95_s'], 1.)
+        self.assertEqual(report['normal_chunk_queue_p95_s'], 9.)
+        self.assertEqual(active['update_latency']['normal']['mean_s'], 2.)
+        self.assertEqual(active['update_latency']['spec']['mean_s'], 6.)
+
+    def test_share_floor_counts_only_two_backlogged_queues(self):
+        gateway = Gateway(policy='adaptive', shared_mbps=10, rho=0.05)
+        gateway.upload(1, 4, 'normal', 10, 0, lambda t: None, at_gateway=True)
+        gateway.upload(2, 4, 'spec', 10, 0, lambda t: None, at_gateway=True)
+        gateway.run()
+        self.assertEqual(gateway.report()['contested_dispatches'], 1)
+        self.assertEqual(gateway.report()['min_rho_fraction_when_contested'], 1.)
+        self.assertIsNone(gateway.summary(set())['normal_chunk_queue_p95_s'])
+
+    def test_drop_anchored_once_at_first_speculative_round(self):
+        config = traffic_config()
+        config.spec = SimpleNamespace(start_spec_round=6, predict_freq=1)
+        config.traffic.profile = 'D'
+        config.traffic.drop_start_s = 30.
+        config.traffic.drop_end_s = 100.
+        config.traffic.drop_after_warmup = True
+        queue = TrafficOutbox()
+        for version, time in [(0, 0.), (8, 700.), (9, 900.)]:
+            queue.append(SimpleNamespace(sender=0, receiver=[1, 2], state=version,
+                                         msg_type='model_para', content=[1],
+                                         timestamp=time))
+        transport = TrafficRun(config, lambda msg: None)
+        transport.run(queue)
+        self.assertEqual(transport.gateway.drop, (730., 800.))

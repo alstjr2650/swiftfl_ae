@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SwiftFL · 라운드별 집계 시간 비교</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --text: #182e42; --muted: #4d6577; --pale: #eef3f8;
+    --normal: #38739f; --spec: #c35b28; --adaptive: #00786f;
+  }
+  @media (prefers-color-scheme:dark) {
+    :root {
+      --text: #ecf2f7; --muted: #b7c7d5; --pale: #253443;
+      --normal: #75b4dc; --spec: #ffa173; --adaptive: #67d6c3;
+    }
+  }
+  body {
+    font: 16px/1.6 "Malgun Gothic", sans-serif;
+    font-variant-numeric: tabular-nums;
+    max-width: 880px; padding: 0 5%; margin: 4vh auto; color: var(--text);
+    word-break: keep-all;
+  }
+  h1 { font-size: clamp(22px, 4vw, 30px); margin: 4px 0 12px }
+  h2, p { margin: 0 }
+  header, footer, .settings, .heading {
+    display: flex; align-items: center; gap: 6px 24px; flex-wrap: wrap;
+  }
+  header, .heading { justify-content: space-between }
+  header, .note, footer { font-size: 14px; color: var(--muted) }
+  header b, a { color: var(--adaptive) }
+  .settings { margin: 22px 0 12px; padding: 12px 18px; background: var(--pale); border-radius: 8px }
+  select { font: inherit; padding: 3px 6px; margin-left: 5px }
+  input { flex: 1; accent-color: var(--adaptive); min-width: 110px; min-height: 32px }
+  .settings label { white-space: nowrap }
+  section { margin: 20px 0 }
+  h2 { font-size: 20px }
+  .heading span { font-size: 15px }
+  .row { display: grid; align-items: center; grid-template-columns: 145px 1fr 76px;
+         gap: 10px; margin: 9px 0; font-size: 15px }
+  .row b { text-align: right }
+  .track { background: var(--pale); height: 17px }
+  .track div { height: 100%; background: var(--normal) }
+  .spec .track div { background: var(--spec) }
+  #explain { padding: 14px 18px; border-left: 4px solid var(--adaptive); background: var(--pale) }
+  footer { margin: 24px 0 }
+  @media(max-width:540px) {
+    .row { grid-template-columns: 1fr auto; gap: 3px }
+    .track { grid-area: 2 / 1 / 3 / 3 }
+    .settings { gap: 6px 14px }
+    input { flex-basis: 100% }
+  }
+</style>
+<header><b>SwiftFL · FEMNIST</b><span>X 환경 · 공유 업링크 30 Mbps · 100명 중 20명은 접속 속도 5 Mbps</span></header>
+<main>
+  <h1>Normal이 빨리 도착하면 집계도 빨라질까?</h1>
+  <p>서버는 현재 모델로 학습한 Normal 결과 10개를 모은다. 9라운드부터는 예측 모델로 미리 학습한 Speculative 결과 3개도 기다린다. Adaptive는 Normal의 대기시간이 길어지면 Speculative의 대역폭 비율을 줄인다.</p>
+  <div class="settings">
+    <label>시드 <select id="seed"></select></label>
+    <label for="round"><strong id="number"></strong> 라운드</label>
+    <input type="range" id="round" min="1" value="9">
+  </div>
+  <p class="note">막대는 라운드 시작부터 마지막 필수 결과가 도착할 때까지의 시뮬레이션 시간이다. 두 방식은 같은 시간 눈금을 쓴다.</p>
+  <div id="charts"></div>
+  <p id="explain" aria-live="polite"></p>
+</main>
+<footer>
+  <strong>결과 그래프</strong>
+  <a href="summary.png">다섯 방식 비교</a>
+  <a href="timing.png">집계와 검증 정확도</a>
+  <a href="feedback.png">혼잡 기준과 대역폭 변화</a>
+</footer>
+<template id="pair">
+  <section>
+    <div class="heading"><h2></h2><span></span></div>
+    <div class="row normal">
+      <span>Normal 10명</span><div class="track"><div></div></div><b></b>
+    </div>
+    <div class="row spec">
+      <span>Speculative 3명</span><div class="track"><div></div></div><b></b>
+    </div>
+  </section>
+</template>
+<script type="application/json" id="measurements">__ROUND_DATA__</script>
+<script>
+  const byId = id => document.getElementById(id);
+  const data = JSON.parse(byId('measurements').textContent);
+  const seed = byId('seed'), slider = byId('round');
+  for (const group of data) seed.add(new Option(group.seed));
+  slider.max = data[0].fifo.length;
+  slider.value = 9;
+
+  function difference(subject, seconds) {
+    if (Math.abs(seconds) < .005) return subject + ' 거의 동시에 끝났다.';
+    return subject + ' ' + Math.abs(seconds).toFixed(2) + (seconds < 0 ? '초 빨랐다.' : '초 늦었다.');
+  }
+  function draw() {
+    const group = data[seed.selectedIndex];
+    const index = Number(slider.value) - 1;
+    byId('number').textContent = slider.value + ' / ' + slider.max;
+    const fifo = group.fifo[index], adaptive = group.adaptive[index];
+    const limit = Math.max(fifo.aggregate, adaptive.aggregate);
+    byId('charts').replaceChildren();
+    for (const [name, row] of [['FIFO · 도착순', fifo], ['Adaptive · 혼잡에 따라 비율 조절', adaptive]]) {
+      const panel = byId('pair').content.cloneNode(true);
+      panel.querySelector('h2').textContent = name;
+      const last = row.spec === null ? 'Normal만 필요' :
+        (row.spec > row.normal ? 'Speculative' : 'Normal') + ' 마지막 도착';
+      panel.querySelector('.heading span').textContent = last + '  ·  집계 ' + row.aggregate.toFixed(2) + '초';
+      for (const key of ['normal', 'spec']) {
+        const line = panel.querySelector('.' + key);
+        if (row[key] === null) { line.remove(); continue; }
+        line.querySelector('.track div').style.width = row[key] * 100 / limit + '%';
+        line.querySelector('b').textContent = row[key].toFixed(2) + '초';
+      }
+      byId('charts').append(panel);
+    }
+    const delta = adaptive.aggregate - fifo.aggregate;
+    const changes = [difference('Normal은', adaptive.normal - fifo.normal)];
+    if (fifo.spec !== null) changes.push(difference('Speculative는', adaptive.spec - fifo.spec));
+    changes.push(Math.abs(delta) < .000001 ? '집계까지 걸린 시간은 같다.' : difference('집계는', delta));
+    byId('explain').textContent = 'FIFO와 비교한 Adaptive 결과  ·  ' + changes.join(' ');
+  }
+  slider.addEventListener('input', draw);
+  seed.addEventListener('change', draw);
+  draw();
+</script>
+</html>
