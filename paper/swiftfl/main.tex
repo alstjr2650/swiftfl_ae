@@ -1,0 +1,263 @@
+\documentclass[sigconf,10pt,nonacm]{acmart}
+\settopmatter{printacmref=false,printccs=false,printfolios=true}
+\setcopyright{none}
+\acmDOI{}
+\acmISBN{}
+\acmConference[Anonymous manuscript]{Anonymous manuscript}{}{}
+\hypersetup{hidelinks,pdfauthor={Anonymous},pdfsubject={Federated learning and network scheduling}}
+\newcommand{\paperID}{unassigned}
+\newcommand{\bodypages}{6}
+\newcommand{\totalpages}{6}
+\newcommand{\fref}[1]{Figure~\ref{#1}}
+\newcommand{\tref}[1]{Table~\ref{#1}}
+\begin{document}
+\title[Congestion-Aware Traffic Scheduling for SwiftFL]{Congestion-Aware Traffic Scheduling for SwiftFL}
+\author{Anonymous submission / Paper ID \paperID{} / \bodypages{} body pages / \totalpages{} pages total}
+\renewcommand{\shortauthors}{Anonymous}
+
+\begin{abstract}
+SwiftFL clients train on current and predicted models. When their uploads share an uplink, can a gateway accelerate learning by serving current-model updates first? We integrate an event-driven gateway into SwiftFL and compare four work-conserving policies alongside a FedAvg baseline. Across three paired seeds on FEMNIST, adaptive sharing reduced mean delivery time for normal (current-model) updates by 7.3\% and the 95th percentile of normal chunk waiting time by 5.6\% relative to FIFO. Speculative delivery took 9.3\% longer. Normal uploads from clients with 5~Mbps access finished 12.32~s earlier on average, whereas those with 100~Mbps access finished 0.15~s later. Aggregation times were unchanged in all 126 rounds requiring both classes. We explain this result through conservation of work at a single link and check its assumptions against individual uploads. The controller operated at its 5\% floor in 98.2\% of contested decisions. A fixed 5\% share reproduced all upload completion times in a one-seed comparison. No run reached 70\% validation accuracy within 50 rounds, leaving time to target unresolved.
+\end{abstract}
+\maketitle
+
+\section{Introduction}
+A federated learning server distributes a model, clients train on local examples, and the server aggregates their updates~\cite{fedavg}. SwiftFL also predicts how the model will change and lets selected clients train against that prediction~\cite{swiftfl}. The resulting uploads share a simple resource in many access networks. Even if clients have independent access links, a single gateway can serialize their traffic onto one slower uplink.
+
+A gateway can choose which update finishes first. Whether that choice shortens a round depends on what the server can do with the result. Consider round~9 of one of our runs (\fref{fig:barrier}). A client with 5~Mbps access had a normal update ready 36.49~s into the round. FIFO delivered its last byte at 98.26~s. Giving normal traffic more service advanced this arrival to 78.77~s. This was the last normal update in both runs. The server still needed the last speculative update, which now arrived at 98.26~s.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/barrier.pdf}
+\caption{A change in the last required class. Each bar ends when all normal (N) or speculative (S) results have arrived. The vertical marks show aggregation. Times start at the previous aggregation, seed 12345.}
+\Description{FIFO receives all normal results at 98.26 seconds and all speculative results at 93.74. Adaptive receives them at 78.77 and 98.26 seconds. Both aggregate at 98.26.}
+\label{fig:barrier}
+\end{figure}
+
+This example motivates two questions. How much can delay feedback reduce normal upload latency, and which clients receive that benefit? When does a reduction in latency translate into earlier aggregation or earlier attainment of a validation target? The answers require measuring individual updates, class completion, and model evaluations on the same clock.
+
+We study the standalone training path in the public SwiftFL artifact~\cite{artifact}. We add explicit access and gateway queues while retaining the predictor, compensation, client selection, version checks, and aggregation conditions. Each policy trains ConvNet2 again on FEMNIST. The primary experiment pairs five methods across three seeds. Five further runs isolate the effect of feedback and examine recovery after a capacity reduction.
+
+Our main finding is that a lower mean delivery time can conceal two distinct effects. First, a minority of normal uploads accounted for the mean reduction. Most normal uploads either took the same time or finished later. Second, the server waited for the same amount of work under every SwiftFL policy. We derive the conditions under which this fixes round completion, then check those conditions against the traces. This distinction limits the case for feedback even when normal traffic benefits.
+
+\section{Background and related work}
+\paragraph{Federated training.}
+FedCS selects clients under resource constraints~\cite{fedcs}. Oort considers statistical utility and execution speed when selecting participants~\cite{oort}. Either choice can change the work that a round requires. We hold the selected normal clients fixed within each seed and schedule the resulting traffic. This isolates a network decision that a gateway could make without choosing participants.
+
+SwiftFL combines gradient prediction with correction of speculative training results~\cite{swiftfl}. Its artifact builds on the event-driven FederatedScope platform~\cite{scope,artifact}. We target its independent speculative server configuration. The server maintains a normal model and a separate speculative model. It aggregates normal updates into the former and applies speculative updates through the latter's aggregation and blending path. The configured global evaluator scores the normal model. Consequently, counting an applied speculative update does not establish a direct change in the evaluated parameters.
+
+\paragraph{Scheduling for completion.}
+Varys schedules groups of flows that jointly determine application progress~\cite{varys}. ByteScheduler partitions tensor transfers and reorders them according to training dependencies~\cite{bytescheduler}. Our setting has one shared output link and a server that requires every selected update in an active round. It offers limited opportunity to overlap downstream computation with earlier arrivals. We use this case to distinguish the latency of one traffic class from completion of the entire group.
+
+\paragraph{Queue service and feedback.}
+Deficit round robin accounts for varying packet lengths when sharing a link~\cite{drr}. We also account in bytes, using one signed balance for two classes. CoDel uses packet sojourn time to detect persistent delay~\cite{codel}. Our controller samples the age of the oldest waiting normal chunk and changes the service allocation. It neither drops nor marks packets.
+
+\section{Gateway and server model}
+\subsection{From a model broadcast to aggregation}
+We classify traffic using both direction and message type. A model broadcast and its reply can carry the same type. The simulator snapshots a payload at send time and uses its serialized size in bytes. Each receiver gets a separate unicast over a 50~Mbps FIFO downlink. Only completion of this download invokes the client handler. The client executes the original training code on the received model.
+
+The simulated computation cost comes from the artifact's device profile and local workload. Each client serializes its own computations, so a client assigned both roles can wait for its previous computation. We remove the original communication estimate from its timestamp. The new links account for all modeled data transfers. Server prediction, correction, aggregation and evaluation execute on the host and have zero duration on the simulated clock. Control messages have no modeled cost.
+
+A client splits a ready update into chunks of at most 16~KiB. Each chunk traverses a per-client serial access link and joins a FIFO queue for its class at the gateway. Other clients can transmit on their access links concurrently. The shared uplink serves one chunk at a time without preemption. The gateway can forward a chunk while later chunks of the same update are still crossing the access link. We model no loss, protocol headers, propagation delay or transport backpressure. The server handler runs once, on arrival of the final chunk. Payload identifiers, model versions, client identifiers and chunk indices distinguish simultaneous transfers.
+
+Let $N_r$ be the time by which all required normal results for round $r$ have arrived and $S_r$ the corresponding time for speculative results. We number rounds from one. With the artifact's prediction period of one, the server records the aggregation time
+\begin{equation}
+ A_r =
+ \begin{cases}
+ N_r & r \leq 8,\\
+ \max(N_r,S_r) & r \geq 9.
+ \end{cases}
+ \label{eq:barrier}
+\end{equation}
+The first eight rounds require ten normal results each. Subsequent rounds require ten normal and three valid speculative results. A device can perform both roles. The aggregation rule counts distinct results within each role. We record when each quota is met and when the server actually aggregates. We count a speculative update as applied only after the model combination path completes, using the pair of version and client as its key.
+
+\subsection{Four work-conserving policies}
+When only one queue has data, all four policies serve it at full capacity. With both queues nonempty, FIFO compares head arrival times and breaks ties by insertion order. Strict priority selects a normal chunk. Fixed and adaptive sharing use the following common rule.
+
+Let $b$ be the target number of speculative bytes minus the number served during the current period of contention. Starting with $b=0$, select a speculative chunk when $b\geq 0$ and a normal chunk otherwise. For a selected chunk of actual size $L$ bytes, class $k$, and speculative target share $\rho$, update
+\begin{equation}
+ b \leftarrow b + L\bigl(\rho-\mathbf{1}\{k=S\}\bigr).
+ \label{eq:balance}
+\end{equation}
+A dispatch with only one queue backlogged resets $b$ to zero. The final short chunk incurs its actual byte cost. For a constant $\rho$ during uninterrupted contention, the magnitude of $b$ never exceeds one maximum chunk. A positive balance can only decrease and a negative balance can only increase, with each step bounded by one chunk. The bound applies within each such interval. Idle periods and periods of exclusive service need not preserve a long-term share.
+
+Fixed sharing sets $\rho=0.30$. Adaptive sharing starts at the same value. Every 100~ms it samples the waiting age $d_N$ of the oldest queued normal chunk, excluding the one in service.
+\begin{itemize}
+\item If $d_N>300$~ms, set $\rho\leftarrow\max(0.05,0.5\rho)$.
+\item On two consecutive samples with $d_N<100$~ms, set $\rho\leftarrow\min(0.80,\rho+0.05)$.
+\item Otherwise, leave $\rho$ unchanged. An empty queue, a sample in the closed interval $[100,300]$~ms, or either update condition resets the consecutive-low counter.
+\end{itemize}
+Three high samples suffice to reach the floor from 0.30. Returning from 0.05 to 0.30 takes at least ten qualifying low samples. The controller continues to sample even when the speculative queue is empty. Its share matters only during contention.
+
+\subsection{When can ordering change completion?}
+Suppose the gateway starts a round empty. Let $a_i$ be the $i$th distinct chunk arrival time, $w_i$ the total bits arriving then, and $C(t)$ the shared rate in bits per second. Let $a_m$ be the final arrival time. Write $B_i$ for unfinished bits just after $a_i$, including the unsent part of any chunk in service. Every work-conserving policy satisfies $B_1=w_1$ and
+\begin{equation}
+ B_{i+1}=w_{i+1}+\max\!\left(0,B_i-\int_{a_i}^{a_{i+1}} C(t)\,dt\right).
+ \label{eq:backlog}
+\end{equation}
+Between arrivals, the server drains the backlog at the available rate until it runs out of work. By induction, the unfinished workload at every arrival is independent of service order if the arrival trace and capacity are fixed. The last departure is the first time $t\geq a_m$ for which the integral of capacity from $a_m$ to $t$ reaches $B_m$.
+
+When every chunk belongs to a required update, this last departure also determines aggregation. The conclusion permits idle gaps and capacity changes. It can fail if earlier deliveries trigger further uploads, if feedback alters arrivals, or if unrelated or optional traffic remains after the required set completes. We check the arrival and workload assumptions separately from the aggregation timestamps.
+
+\section{Experimental design}
+\paragraph{Training and pairing.}
+We run the ConvNet2 example on the FEMNIST handwriting task from LEAF~\cite{leaf}. We use 100 clients, 62 output classes, one local epoch of SGD per update, a learning rate of 0.5 and a client batch size of 20. We set the data split to 70/10/20\% for training, validation and testing, with preprocessing seed 1234. All runs reuse the same split. The original example's speculative rate of 0.1 would select ten clients from the full pool. We explicitly select three via the supported count option. This count is independent of $\rho$. The server issues the normal broadcast first. The serialized downlink can thus give normal uploads a head start.
+
+In the primary profile, X, 20 of 100 clients have 5~Mbps access links. The remainder have 100~Mbps links. A separate random generator selects the slow devices from the run seed. The shared uplink provides 30~Mbps. For each of seeds 12345, 12346 and 12347, we independently train the four SwiftFL variants and FedAvg for 50 rounds on CPU. FedAvg uses the same normal selection rule and network with speculative work disabled. We verify the paired normal client lists for every round and the applied speculative client lists across SwiftFL policies.
+
+\paragraph{Controls.}
+Four additional X runs use seed 12345. One sets a fixed 5\% share to isolate the controller's lower bound. Three others replace the low and high thresholds with $(1,3)$, $(3,10)$ and $(5,15)$ seconds, holding the sampling period and update rules fixed. A fifth run uses dynamic profile D with 100~Mbps access for all clients. The shared rate drops from 100 to $100/3$~Mbps for 70~s, starting 30~s after the first model dispatch of round~9. We integrate capacity across boundaries for the remaining bits of any in-flight chunk. The 20 runs comprise 1,000 training rounds.
+
+\paragraph{Metrics.}
+For each seed and policy we pool normal chunk waits from rounds 9--50 and report their mean and nearest-rank 95th percentile. A wait starts when a chunk enters the gateway and ends when service starts. Update delivery time runs from local readiness to complete server reception, including access serialization. We average delivery times separately over 420 normal and 126 speculative uploads per SwiftFL run in these rounds. We then average each metric across the three seeds with equal weight. Percentage changes are ratios of these means. A seed is the unit of replication. Rounds share model history, and chunks within an upload are dependent.
+
+We evaluate validation and test accuracy at rounds 10, 20, 30, 40 and 50. Time to accuracy (TTA) is the first simulated evaluation time with validation accuracy at least 70\%. Test accuracy is reported at the final round. An unobserved threshold crossing remains censored at the end of the run.
+
+\section{Results}
+\subsection{The cost of prioritizing normal traffic}
+\begin{table}[t]
+\caption{Active rounds on X. Queue columns are normal chunk waits. Delivery columns are update means. All values are in seconds and averaged over three seeds.}
+\label{tab:main}
+\centering
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\toprule
+&\multicolumn{2}{c}{Queue}&\multicolumn{2}{c}{Delivery}\\
+\cmidrule(lr){2-3}\cmidrule(l){4-5}
+Policy&Mean&p95&Normal&Spec.\\
+\midrule
+FIFO&13.57&28.11&25.37&36.59\\
+Strict&12.47&25.45&23.10&40.00\\
+Fixed 30\%&15.02&34.32&26.83&35.85\\
+Adaptive&12.79&26.55&23.53&40.00\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+Relative to FIFO, adaptive sharing reduced normal p95 wait from 28.11 to 26.55~s and mean normal delivery time from 25.37 to 23.53~s (\tref{tab:main}). The corresponding reductions were 5.6\% and 7.3\%. Mean speculative delivery rose from 36.59 to 40.00~s, a 9.3\% increase. Strict priority gave the shortest normal mean, 0.44~s below adaptive sharing before rounding. Fixed 30\% yielded the shortest speculative mean and the longest normal mean. The nominal allocation of 30\% exceeded the speculative fraction of the 13 equal-sized uploads during an active round. Its effect depends on when both queues have work.
+
+The direction of the normal p95 change held in all three pairs. The reductions were 2.96, 0.79 and 0.94~s in seed order. This variation matters for a small study. In particular, the large gain in \fref{fig:barrier} concerns the last normal update of one round. It does not estimate the mean effect.
+
+\subsection{Which normal uploads gained?}
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/access.pdf}
+\caption{Paired changes in normal delivery time by access rate. Negative values favor adaptive sharing. The steps at zero represent equal delivery times. The curves pool 201 and 1,059 updates at 5 and 100~Mbps, respectively.}
+\Description{The 5 Mbps distribution has about 91 percent of mass below zero. At 100 Mbps the largest concentration is at zero and most remaining changes are positive.}
+\label{fig:access}
+\end{figure}
+
+To understand the mean reduction, we matched each normal upload to its FIFO counterpart by seed, round and client. This exploratory analysis pools updates within each access class. A device may contribute multiple observations. The selection rule produced 73, 30 and 98 slow-access normal uploads across the three seeds, so the exposure to slow links varied even though each population included 20 slow devices.
+
+At 5~Mbps, 182 of 201 normal uploads finished earlier under adaptive sharing. The mean fell from 65.85 to 53.53~s. At 100~Mbps, only 26 of 1,059 finished earlier. The mean rose from 17.69 to 17.84~s. Across both groups, 208 updates improved, 437 worsened, and 615 changed by at most one microsecond (\fref{fig:access}). Large gains on a small fraction of uploads outweighed many smaller losses. The sign of the mean alone would obscure this distribution.
+
+A 26,421,966-byte update takes about 42.28~s to cross a 5~Mbps access link and 2.11~s at 100~Mbps. A slow sender can still be feeding the queue when other clients start speculative uploads. Its late chunks can move ahead of speculative chunks already waiting at the gateway. Access speed was fixed within each pair, but device properties and selection also affect timing. The subgroup result describes the observed workload and does not isolate a causal effect of access speed.
+
+\subsection{The last required update fixes the round}
+Each SwiftFL run produced 500 normal uploads and 126 speculative uploads. All 126 speculative jobs per run reached the model combination path once. Over 50 rounds, 13.211~GB of normal data and 3.329~GB of speculative data crossed the uplink, using decimal units. The access and shared byte counts agreed. Within each seed we matched all 626 uploads across the four schedules. Their serialized byte counts were equal and their readiness times agreed to within one nanosecond. The per-client serial links therefore supplied the same input workload to the gateway to this precision.
+
+\begin{table}[t]
+\caption{Paired completion times on X. The middle columns count rounds where all normal results arrived earlier or later under adaptive sharing than FIFO. The last column is shared by all four SwiftFL policies.}
+\label{tab:pairs}
+\centering
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrr@{}}
+\toprule
+Seed&Earlier&Later&Round 50 (s)\\
+\midrule
+12345&42&0&4,901.48\\
+12346&33&9&4,918.98\\
+12347&42&0&5,304.96\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+Adaptive sharing completed the normal quota earlier than FIFO in 117 of 126 active rounds and later in nine (\tref{tab:pairs}). Speculative traffic finished last in 62 FIFO rounds and in every adaptive round. All four SwiftFL policies aggregated at the same simulated time to within one nanosecond at every round. This agrees with Equation~\eqref{eq:backlog}. In the round shown in \fref{fig:barrier}, the first chunk entered the gateway at 6.66~s. The uplink then served 343,485,558 bytes continuously for 91.60~s. Both schedules exhausted this workload at 98.26~s.
+
+\subsection{Learning outcomes within the budget}
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/validation.pdf}
+\caption{Mean validation accuracy against mean simulated time at each of five evaluation rounds. The four SwiftFL curves coincide at this resolution. The dashed horizontal line marks the 70\% target.}
+\Description{FedAvg and SwiftFL have similar final validation accuracy near 68 percent. FedAvg reaches its last evaluation earlier. Both remain below the target.}
+\label{fig:validation}
+\end{figure}
+
+\begin{table}[t]
+\caption{Full 50-round budget on X, including warm-up. The columns give normal queue p95, mean normal delivery, final aggregation time, and final test accuracy. All entries are means over three seeds.}
+\label{tab:budget}
+\centering
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\toprule
+Policy&p95 (s)&N (s)&End (s)&Test (\%)\\
+\midrule
+FIFO&27.71&25.19&5,041.81&73.21\\
+Strict&25.45&23.28&5,041.81&73.21\\
+Fixed 30\%&33.40&26.42&5,041.81&73.21\\
+Adaptive&26.39&23.64&5,041.81&73.21\\
+FedAvg&25.45&23.28&4,140.22&73.18\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+FedAvg required 901.59~s less simulated time than SwiftFL for the same round budget (\tref{tab:budget}). It also eliminated the corresponding speculative model downloads and local work. The gap cannot be attributed solely to uplink bytes. With warm-up included, mean normal delivery took 23.28~s for FedAvg and 23.64~s for adaptive SwiftFL.
+
+The four SwiftFL variants each reached 73.21\% mean test accuracy, compared with 73.18\% for FedAvg. The difference of 0.03 percentage points provides little evidence of a learning advantage. Mean final validation accuracy was 67.85\% and 67.47\%, respectively (\fref{fig:validation}). No individual run reached the validation target at any checkpoint. The time to reach 70\% remains unknown for every method. A final test score above that target cannot establish a validation crossing.
+
+\section{What does feedback contribute?}
+\begin{table}[t]
+\caption{Sensitivity on X, seed 12345 only. Threshold pairs are low and high delay in seconds. The final column gives the percentage of contested dispatches at the share floor for adaptive policies.}
+\label{tab:threshold}
+\centering
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\toprule
+Setting&p95 (s)&N (s)&S (s)&Floor\\
+\midrule
+Fixed 30\%&34.13&27.36&34.92&--\\
+Fixed 5\%&26.06&23.87&39.42&--\\
+$(0.1,0.3)$&26.06&23.87&39.42&97.8\%\\
+$(1,3)$&26.06&23.87&39.41&96.8\%\\
+$(3,10)$&26.06&23.89&39.40&95.3\%\\
+$(5,15)$&26.82&24.29&39.38&90.9\%\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\paragraph{A fixed-share control.}
+Across the three X seeds the adaptive scheduler selected a chunk with $\rho=0.05$ in 98.2\% of decisions where both queues had work, averaging the per-seed fractions. This is a decision count, not a byte or time fraction. In a separate run for seed 12345, fixed 5\% reproduced all 626 upload completion timestamps of the default adaptive run. We cannot attribute the gain over FIFO to dynamic adjustment alone. The single-seed control does not establish equivalence under other workloads.
+
+\paragraph{Changing thresholds.}
+Increasing both thresholds left the normal p95 nearly constant until the most permissive setting (\tref{tab:threshold}). Changing the default pair to $(5,15)$ raised mean normal delivery by 0.43~s while reducing the speculative mean by about 0.04~s. Even then, the controller remained at its lower bound for over 90\% of contested decisions. The observed delay scale and the speed of multiplicative decrease left little room for differentiated behavior.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/reaction.pdf}
+\caption{Adaptive sharing on D, seed 12345. Shading marks the 70~s reduction from 100 to 33.3~Mbps. The upper panel plots instantaneous head age, with empty queues drawn at zero. The lower panel plots the configured target.}
+\Description{Queue age peaks near ten seconds during the capacity reduction. The share falls to five percent and remains there after restoration, with two short increases.}
+\label{fig:dynamic}
+\end{figure}
+
+\paragraph{A capacity change.}
+In profile D the gateway lost two thirds of its capacity at simulated time 484.21~s and recovered at 554.21~s. Head age peaked at 10.10~s during the reduction. The share reached 5\% at 486.4~s. Over the next 120~s after restoration it briefly rose to 10\% twice, returning to 5\% each time (\fref{fig:dynamic}). An empty queue supplies no positive evidence to the controller. Recovery of link capacity can therefore leave the share unchanged. This run characterizes the response of one controller. It has no matched policy baseline on D.
+
+\section{Discussion and limitations}
+\paragraph{Implementation checks.}
+In a regression test, two 1,000,000-byte updates wait at a 10~Mbps gateway at time zero. All speculative chunks precede normal chunks in FIFO order. Normal reception completes at 1.60~s under FIFO and 0.80~s under strict priority. Both schedules finish at 1.60~s. Further tests check service with one nonempty queue, byte accounting with short chunks, feedback bounds, mid-chunk rate changes, and delivery of a complete message exactly once. A standalone integration run with synthetic inputs executed ten rounds and applied six speculative results after warm-up.
+
+\paragraph{Choosing the objective.}
+A deployment may value normal update latency independently of round completion. In that case strict priority is a useful baseline. Its lack of a speculative service guarantee can be costly during sustained contention. A positive share limits accumulated service error while both queues remain backlogged, but offers no deadline guarantee for an individual update. The observed controller provided no measurable benefit over its fixed floor in the one direct comparison of completion times.
+
+\paragraph{Scope of the result.}
+A gateway could advance aggregation if some traffic were optional, or if an earlier arrival unlocked useful work that changed later readiness. Transport flow control, finite buffers, competing applications and multiple bottlenecks could also break the fixed-arrival assumption. Exploring these cases would require new experiments. Relaxing the two quotas would change the learning protocol and the question being tested.
+
+This study covers one architecture, one task, three primary seeds and a short training horizon. The capacity probe and threshold tests each use one seed. We measure network time with simulated device costs, so results cannot predict deployment wall time. For example, the primary adaptive runs averaged 274.97~s of host process time including initialization, compared with 5,041.81~s on the simulation clock. Concurrent execution also affects host time. The global evaluation path and the absence of observed target crossings limit conclusions about convergence. The findings apply to the tested artifact configuration and do not evaluate SwiftFL's full-scale performance claims.
+
+\paragraph{Ethical considerations.}
+We used an existing handwriting benchmark and simulated device links. We recruited no participants and collected no live network traces. We report aggregate measurements and omit handwriting samples and device identities from the accompanying analysis. Earlier service for one class can impose longer waits on other clients, so we report both classes and the distribution across access rates.
+
+\section{Conclusion}
+The gateway cut mean normal delivery time by 7.3\%. The largest gains went to slow-access clients. Speculative transfers took longer, and every round finished at the same time as under FIFO. Two checks explain why. Did the server require all the work on the link? Could serving an update earlier release new work? In our runs the server required every update and the release times stayed fixed. Under these conditions, scheduling can change who waits even when the round cannot finish sooner.
+
+\section*{Acknowledgments}
+OpenAI Codex was used to draft the manuscript, develop the simulation and analysis code, run experiments, prepare tables and figures, and assist with literature retrieval and reference formatting. Quantitative results come from the recorded training runs.
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{references}
+\end{document}

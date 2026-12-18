@@ -1,0 +1,147 @@
+%%% -*-BibTeX-*-
+%%% Do NOT edit. File created by BibTeX with style
+%%% ACM-Reference-Format-Journals [18-Jan-2012].
+
+\begin{thebibliography}{11}
+
+%%% ====================================================================
+%%% NOTE TO THE USER: you can override these defaults by providing
+%%% customized versions of any of these macros before the \bibliography
+%%% command.  Each of them MUST provide its own final punctuation,
+%%% except for \shownote{} and \showURL{}.  The latter does
+%%% not use final punctuation, in order to avoid confusing it with
+%%% the Web address.
+%%%
+%%% To suppress output of a particular field, define its macro to expand
+%%% to an empty string, or better, \unskip, like this:
+%%%
+%%% \newcommand{\showURL}[1]{\unskip}   % LaTeX syntax
+%%%
+%%% \def \showURL #1{\unskip}           % plain TeX syntax
+%%%
+%%% ====================================================================
+
+\ifx \showCODEN    \undefined \def \showCODEN     #1{\unskip}     \fi
+\ifx \showISBNx    \undefined \def \showISBNx     #1{\unskip}     \fi
+\ifx \showISBNxiii \undefined \def \showISBNxiii  #1{\unskip}     \fi
+\ifx \showISSN     \undefined \def \showISSN      #1{\unskip}     \fi
+\ifx \showLCCN     \undefined \def \showLCCN      #1{\unskip}     \fi
+\ifx \shownote     \undefined \def \shownote      #1{#1}          \fi
+\ifx \showarticletitle \undefined \def \showarticletitle #1{#1}   \fi
+\ifx \showURL      \undefined \def \showURL       {\relax}        \fi
+% The following commands are used for tagged output and should be
+% invisible to TeX
+\providecommand\bibfield[2]{#2}
+\providecommand\bibinfo[2]{#2}
+\providecommand\natexlab[1]{#1}
+\providecommand\showeprint[2][]{arXiv:#2}
+\makeatletter
+\@ifundefined{NAT@parse@date}{}{\let\NAT@parse@date@orig\NAT@parse@date}
+\@ifundefined{NAT@parse@date}{}{\def\NAT@parse@date#1#2#3#4#5#6@@{\NAT@parse@date@orig#1#2#3#4#5#6@@\def\NAT@tempyear{0000}\def\NAT@tempexlab{{?}}\ifx\NAT@year\NAT@tempyear\ifx\NAT@exlab\NAT@tempexlab\def\NAT@date{[n.\,d.]}\else\edef\NAT@date{[n.\,d.]\NAT@exlab}\fi\fi}}
+\makeatother
+
+\bibitem[Caldas et~al\mbox{.}(2018)]%
+        {leaf}
+\bibfield{author}{\bibinfo{person}{Sebastian Caldas}, \bibinfo{person}{Sai Meher~Karthik Duddu}, \bibinfo{person}{Peter Wu}, \bibinfo{person}{Tian Li}, \bibinfo{person}{Jakub Kone{\v c}n{\'y}}, \bibinfo{person}{H.~Brendan McMahan}, \bibinfo{person}{Virginia Smith}, {and} \bibinfo{person}{Ameet Talwalkar}.} \bibinfo{year}{2018}\natexlab{}.
+\newblock \bibinfo{title}{{LEAF}: A Benchmark for Federated Settings}.
+\newblock \bibinfo{howpublished}{arXiv:1812.01097}.
+\newblock
+\urldef\tempurl%
+\url{https://arxiv.org/abs/1812.01097}
+\showURL{%
+\tempurl}
+
+
+\bibitem[Chowdhury et~al\mbox{.}(2014)]%
+        {varys}
+\bibfield{author}{\bibinfo{person}{Mosharaf Chowdhury}, \bibinfo{person}{Yuan Zhong}, {and} \bibinfo{person}{Ion Stoica}.} \bibinfo{year}{2014}\natexlab{}.
+\newblock \showarticletitle{Efficient Coflow Scheduling with {Varys}}. In \bibinfo{booktitle}{\emph{Proceedings of the ACM SIGCOMM 2014 Conference}}. \bibinfo{publisher}{ACM}, \bibinfo{address}{New York, NY, USA}, \bibinfo{pages}{443--454}.
+\newblock
+\href{https://doi.org/10.1145/2619239.2626315}{doi:\nolinkurl{10.1145/2619239.2626315}}
+
+
+\bibitem[Lai et~al\mbox{.}(2021)]%
+        {oort}
+\bibfield{author}{\bibinfo{person}{Fan Lai}, \bibinfo{person}{Xiangfeng Zhu}, \bibinfo{person}{Harsha~V. Madhyastha}, {and} \bibinfo{person}{Mosharaf Chowdhury}.} \bibinfo{year}{2021}\natexlab{}.
+\newblock \showarticletitle{{Oort}: Efficient Federated Learning via Guided Participant Selection}. In \bibinfo{booktitle}{\emph{15th USENIX Symposium on Operating Systems Design and Implementation (OSDI '21)}}. \bibinfo{publisher}{USENIX Association}, \bibinfo{pages}{19--35}.
+\newblock
+\urldef\tempurl%
+\url{https://www.usenix.org/conference/osdi21/presentation/lai}
+\showURL{%
+\tempurl}
+
+
+\bibitem[McMahan et~al\mbox{.}(2017)]%
+        {fedavg}
+\bibfield{author}{\bibinfo{person}{Brendan McMahan}, \bibinfo{person}{Eider Moore}, \bibinfo{person}{Daniel Ramage}, \bibinfo{person}{Seth Hampson}, {and} \bibinfo{person}{Blaise {Ag{\"u}era y Arcas}}.} \bibinfo{year}{2017}\natexlab{}.
+\newblock \showarticletitle{Communication-Efficient Learning of Deep Networks from Decentralized Data}. In \bibinfo{booktitle}{\emph{Proceedings of the 20th International Conference on Artificial Intelligence and Statistics (AISTATS)}} \emph{(\bibinfo{series}{Proceedings of Machine Learning Research}, Vol.~\bibinfo{volume}{54})}. \bibinfo{publisher}{PMLR}, \bibinfo{pages}{1273--1282}.
+\newblock
+\urldef\tempurl%
+\url{https://proceedings.mlr.press/v54/mcmahan17a.html}
+\showURL{%
+\tempurl}
+
+
+\bibitem[Nichols et~al\mbox{.}(2018)]%
+        {codel}
+\bibfield{author}{\bibinfo{person}{Kathleen Nichols}, \bibinfo{person}{Van Jacobson}, \bibinfo{person}{Andrew McGregor}, {and} \bibinfo{person}{Janardhan Iyengar}.} \bibinfo{year}{2018}\natexlab{}.
+\newblock \bibinfo{booktitle}{\emph{Controlled Delay Active Queue Management}}.
+\newblock \bibinfo{type}{RFC} 8289. \bibinfo{institution}{RFC Editor}.
+\newblock
+\href{https://doi.org/10.17487/RFC8289}{doi:\nolinkurl{10.17487/RFC8289}}
+
+
+\bibitem[Nishio and Yonetani(2019)]%
+        {fedcs}
+\bibfield{author}{\bibinfo{person}{Takayuki Nishio} {and} \bibinfo{person}{Ryo Yonetani}.} \bibinfo{year}{2019}\natexlab{}.
+\newblock \showarticletitle{Client Selection for Federated Learning with Heterogeneous Resources in Mobile Edge}. In \bibinfo{booktitle}{\emph{IEEE International Conference on Communications (ICC)}}. \bibinfo{publisher}{IEEE}, \bibinfo{pages}{1--7}.
+\newblock
+\href{https://doi.org/10.1109/ICC.2019.8761315}{doi:\nolinkurl{10.1109/ICC.2019.8761315}}
+
+
+\bibitem[Peng et~al\mbox{.}(2019)]%
+        {bytescheduler}
+\bibfield{author}{\bibinfo{person}{Yanghua Peng}, \bibinfo{person}{Yibo Zhu}, \bibinfo{person}{Yangrui Chen}, \bibinfo{person}{Yixin Bao}, \bibinfo{person}{Bairen Yi}, \bibinfo{person}{Chang Lan}, \bibinfo{person}{Chuan Wu}, {and} \bibinfo{person}{Chuanxiong Guo}.} \bibinfo{year}{2019}\natexlab{}.
+\newblock \showarticletitle{A Generic Communication Scheduler for Distributed {DNN} Training Acceleration}. In \bibinfo{booktitle}{\emph{Proceedings of the 27th ACM Symposium on Operating Systems Principles (SOSP '19)}}. \bibinfo{publisher}{ACM}, \bibinfo{address}{New York, NY, USA}, \bibinfo{pages}{16--29}.
+\newblock
+\href{https://doi.org/10.1145/3341301.3359642}{doi:\nolinkurl{10.1145/3341301.3359642}}
+
+
+\bibitem[Shreedhar and Varghese(1996)]%
+        {drr}
+\bibfield{author}{\bibinfo{person}{M. Shreedhar} {and} \bibinfo{person}{George Varghese}.} \bibinfo{year}{1996}\natexlab{}.
+\newblock \showarticletitle{Efficient Fair Queuing Using Deficit Round-Robin}.
+\newblock \bibinfo{journal}{\emph{IEEE/ACM Transactions on Networking}} \bibinfo{volume}{4}, \bibinfo{number}{3} (\bibinfo{year}{1996}), \bibinfo{pages}{375--385}.
+\newblock
+\href{https://doi.org/10.1109/90.502236}{doi:\nolinkurl{10.1109/90.502236}}
+
+
+\bibitem[{SwiftFL authors}(2026)]%
+        {artifact}
+\bibfield{author}{\bibinfo{person}{{SwiftFL authors}}.} \bibinfo{year}{2026}\natexlab{}.
+\newblock \bibinfo{title}{{SwiftFL} Artifact Evaluation Repository}.
+\newblock \bibinfo{howpublished}{\url{https://github.com/grueyg/swiftfl_ae}}.
+\newblock
+
+
+\bibitem[Xie et~al\mbox{.}(2022)]%
+        {scope}
+\bibfield{author}{\bibinfo{person}{Yuexiang Xie}, \bibinfo{person}{Zhen Wang}, \bibinfo{person}{Dawei Gao}, \bibinfo{person}{Daoyuan Chen}, \bibinfo{person}{Liuyi Yao}, \bibinfo{person}{Weirui Kuang}, \bibinfo{person}{Yaliang Li}, \bibinfo{person}{Bolin Ding}, {and} \bibinfo{person}{Jingren Zhou}.} \bibinfo{year}{2022}\natexlab{}.
+\newblock \bibinfo{title}{{FederatedScope}: A Flexible Federated Learning Platform for Heterogeneity}.
+\newblock \bibinfo{howpublished}{arXiv:2204.05011}.
+\newblock
+\urldef\tempurl%
+\url{https://arxiv.org/abs/2204.05011}
+\showURL{%
+\tempurl}
+
+
+\bibitem[Zhang et~al\mbox{.}(2026)]%
+        {swiftfl}
+\bibfield{author}{\bibinfo{person}{Yuhui Zhang}, \bibinfo{person}{Guang Yan}, \bibinfo{person}{Xin Zhang}, \bibinfo{person}{Zimu Guo}, \bibinfo{person}{Lutan Zhao}, \bibinfo{person}{Jiangfeng Cao}, \bibinfo{person}{Dan Meng}, {and} \bibinfo{person}{Rui Hou}.} \bibinfo{year}{2026}\natexlab{}.
+\newblock \showarticletitle{{SwiftFL}: Enabling Speculative Training for On-Device Federated Deep Learning}. In \bibinfo{booktitle}{\emph{Proceedings of the 21st European Conference on Computer Systems (EuroSys '26)}}. \bibinfo{publisher}{ACM}, \bibinfo{address}{New York, NY, USA}, \bibinfo{pages}{1196--1212}.
+\newblock
+\href{https://doi.org/10.1145/3767295.3803605}{doi:\nolinkurl{10.1145/3767295.3803605}}
+
+
+\end{thebibliography}
